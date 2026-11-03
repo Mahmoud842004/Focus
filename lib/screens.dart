@@ -2,10 +2,12 @@ import 'dart:math';
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'models.dart';
+import 'sound.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -86,7 +88,7 @@ class TimerScreen extends StatelessWidget {
             children: [
               const SizedBox(height: 8),
               Text(
-                s.isBreak ? 'BREAK' : 'FOCUS',
+                s.paused ? 'PAUSED' : (s.isBreak ? 'BREAK' : 'FOCUS'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -134,19 +136,46 @@ class TimerScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 32),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final p in const [(25, 5), (50, 10), (90, 20)])
+              Builder(builder: (context) {
+                const presets = [(25, 5), (50, 10), (90, 20)];
+                final isPreset = presets.any(
+                  (p) => p.$1 == s.focusMinutes && p.$2 == s.breakMinutes,
+                );
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final p in presets)
+                      PillChip(
+                        label: '${p.$1} / ${p.$2}',
+                        selected:
+                            s.focusMinutes == p.$1 && s.breakMinutes == p.$2,
+                        onTap:
+                            s.running ? null : () => s.setPreset(p.$1, p.$2),
+                      ),
                     PillChip(
-                      label: '${p.$1} / ${p.$2}',
-                      selected: s.focusMinutes == p.$1,
-                      onTap: s.running ? null : () => s.setPreset(p.$1, p.$2),
+                      label: isPreset
+                          ? 'Custom'
+                          : 'Custom · ${s.focusMinutes} / ${s.breakMinutes}',
+                      selected: !isPreset,
+                      onTap:
+                          s.running ? null : () => showTimerSettings(context),
                     ),
-                ],
-              ),
+                    IconButton(
+                      tooltip: s.soundOn ? 'Sound on' : 'Sound off',
+                      onPressed: () => s.setSound(!s.soundOn),
+                      icon: Icon(
+                        s.soundOn
+                            ? Icons.volume_up_rounded
+                            : Icons.volume_off_rounded,
+                        size: 22,
+                      ),
+                    ),
+                  ],
+                );
+              }),
               const SizedBox(height: 16),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320),
@@ -198,18 +227,53 @@ class TimerScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 32),
-              FilledButton(
-                onPressed: s.running ? s.stop : s.start,
-                style: FilledButton.styleFrom(
-                  shape: const CircleBorder(),
-                  fixedSize: const Size(80, 80),
-                  padding: EdgeInsets.zero,
-                ),
-                child: Icon(
-                  s.running ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                  size: 38,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (s.running) ...[
+                    OutlinedButton(
+                      onPressed: s.paused ? s.resume : s.pause,
+                      style: OutlinedButton.styleFrom(
+                        shape: const CircleBorder(),
+                        fixedSize: const Size(64, 64),
+                        padding: EdgeInsets.zero,
+                        side: BorderSide(color: c.outline, width: 1.5),
+                      ),
+                      child: Tooltip(
+                        message: s.paused ? 'Resume' : 'Pause',
+                        child: Icon(
+                          s.paused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          size: 30,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                  ],
+                  FilledButton(
+                    onPressed: s.running ? s.stop : s.start,
+                    style: FilledButton.styleFrom(
+                      shape: const CircleBorder(),
+                      fixedSize: const Size(80, 80),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: Icon(
+                      s.running
+                          ? Icons.stop_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 38,
+                    ),
+                  ),
+                ],
               ),
+              if (s.isBreak && !s.running) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: s.skipBreak,
+                  child: const Text('Skip break'),
+                ),
+              ],
               const SizedBox(height: 36),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
@@ -224,12 +288,112 @@ class TimerScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              if (MediaQuery.sizeOf(context).width < 880) ...[
+                const SizedBox(height: 36),
+                const Credit(align: CrossAxisAlignment.center),
+              ],
             ],
           ),
         ),
       );
     });
   }
+}
+
+/// Dialog to set custom focus / break lengths and toggle the sound alert.
+void showTimerSettings(BuildContext context) {
+  final store = context.read<AppStore>();
+  final focus = TextEditingController(text: '${store.focusMinutes}');
+  final brk = TextEditingController(text: '${store.breakMinutes}');
+  var sound = store.soundOn;
+  String? error;
+
+  showDialog(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setState) {
+        void save() {
+          final f = int.tryParse(focus.text.trim());
+          final b = int.tryParse(brk.text.trim());
+          if (f == null || b == null || f < 1 || f > 240 || b < 1 || b > 60) {
+            setState(() => error = 'Focus: 1-240 min   ·   Break: 1-60 min');
+            return;
+          }
+          store.setPreset(f, b);
+          store.setSound(sound);
+          Navigator.pop(dialogContext);
+        }
+
+        return AlertDialog(
+          title: const Text('Timer settings'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: focus,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration:
+                            const InputDecoration(labelText: 'Focus (min)'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: brk,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        onSubmitted: (_) => save(),
+                        decoration:
+                            const InputDecoration(labelText: 'Break (min)'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Sound alerts'),
+                  subtitle: const Text('Chime when a session or break ends'),
+                  value: sound,
+                  onChanged: (v) => setState(() => sound = v),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => playChime(sessionEnd: true),
+                  icon: const Icon(Icons.volume_up_rounded, size: 18),
+                  label: const Text('Preview sound'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: save, child: const Text('Save')),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _MiniStat extends StatelessWidget {
@@ -412,9 +576,7 @@ class _TopicRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.read<AppStore>();
     final c = Theme.of(context).colorScheme;
-    final studied = s.sessions
-      .where((session) => session.topicId == topic.id)
-      .fold(Duration.zero, (total, session) => total + session.duration);
+    final studied = s.totalForTopic(topic.id);
     final done = topic.status == 2;
 
     return InkWell(
@@ -497,13 +659,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ('Today', fmtDur(s.totalOn(DateTime.now()))),
       ('Last 7 days', fmtDur(s.weekTotal)),
       ('Streak', '${s.streak} ${s.streak == 1 ? 'day' : 'days'}'),
-      (
-        'All time',
-        fmtDur(s.sessions.fold<Duration>(
-          Duration.zero,
-          (total, session) => total + session.duration,
-        )),
-      ),
+      ('All time', fmtDur(s.allTime)),
     ];
 
     return ListView(

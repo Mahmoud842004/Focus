@@ -29,15 +29,23 @@ class StudySession {
   final DateTime end;
   final bool completed;
 
+  /// Seconds spent paused inside this session (not counted as study time).
+  final int pausedSeconds;
+
   StudySession({
     required this.id,
     required this.topicId,
     required this.start,
     required this.end,
     this.completed = true,
+    this.pausedSeconds = 0,
   });
 
-  Duration get duration => end.difference(start);
+  /// Net study time = (end - start) minus the time spent paused.
+  Duration get duration {
+    final d = end.difference(start) - Duration(seconds: pausedSeconds);
+    return d.isNegative ? Duration.zero : d;
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -45,6 +53,7 @@ class StudySession {
         'start': start.toIso8601String(),
         'end': end.toIso8601String(),
         'completed': completed,
+        'pausedSeconds': pausedSeconds,
       };
 
   factory StudySession.fromJson(Map<String, dynamic> j) => StudySession(
@@ -53,5 +62,6 @@ class StudySession {
         start: DateTime.parse(j['start']),
         end: DateTime.parse(j['end']),
         completed: j['completed'] ?? true,
+        pausedSeconds: j['pausedSeconds'] ?? 0,
       );
 }

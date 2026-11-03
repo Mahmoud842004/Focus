@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:focus_website/ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'screens.dart';
+import 'sound.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -43,6 +45,7 @@ ThemeData buildTheme(Brightness b) {
     surfaceContainerHighest: panel,
   );
 
+  final base = ThemeData(brightness: b);
   final radius = BorderRadius.circular(14);
 
   return ThemeData(
@@ -55,7 +58,11 @@ ThemeData buildTheme(Brightness b) {
     splashColor: Colors.transparent,
     highlightColor: fg.withValues(alpha: 0.05),
     hoverColor: fg.withValues(alpha: 0.04),
-    fontFamily: GoogleFonts.inter().fontFamily,
+    textTheme: base.textTheme.apply(
+      fontFamily: GoogleFonts.inter().fontFamily,
+      bodyColor: fg,
+      displayColor: fg,
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       surfaceTintColor: Colors.transparent,
@@ -139,13 +146,18 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.select<AppStore, bool>((s) => s.isDark ?? false);
+    final dark = context.select<AppStore, bool>((s) => s.dark);
     return MaterialApp(
       title: 'Focus',
       debugShowCheckedModeBanner: false,
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => primeAudio(),
+        child: child,
+      ),
       home: const Shell(),
     );
   }
@@ -230,12 +242,10 @@ class _ShellState extends State<Shell> {
                     ),
                   ),
                   IconButton(
-                    tooltip: (store.isDark ?? false)
-                      ? 'Light mode'
-                      : 'Dark mode',
+                    tooltip: store.dark ? 'Light mode' : 'Dark mode',
                     onPressed: store.toggleTheme,
                     icon: Icon(
-                      (store.isDark ?? false)
+                      store.dark
                           ? Icons.light_mode_outlined
                           : Icons.dark_mode_outlined,
                     ),
@@ -293,6 +303,10 @@ class _ShellState extends State<Shell> {
                       onTap: () => setState(() => index = i),
                     ),
                   const Spacer(),
+                  Divider(height: 1, color: c.outline),
+                  const SizedBox(height: 20),
+                  const Credit(),
+                  const SizedBox(height: 18),
                   Text(
                     'Private  ·  stored on this device',
                     style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),

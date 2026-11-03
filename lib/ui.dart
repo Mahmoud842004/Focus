@@ -129,6 +129,52 @@ class PillChip extends StatelessWidget {
   }
 }
 
+/// Small "Designed & built by" signature.
+class Credit extends StatelessWidget {
+  const Credit({super.key, this.align = CrossAxisAlignment.start});
+
+  final CrossAxisAlignment align;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      children: [
+        Text(
+          'DESIGNED & BUILT BY',
+          style: TextStyle(
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2,
+            color: c.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: c.onSurface,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Mahmoud Hegab',
+              style: numStyle(context, 15, weight: FontWeight.w600, spacing: 0.3),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
