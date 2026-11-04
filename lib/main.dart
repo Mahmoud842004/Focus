@@ -45,7 +45,6 @@ ThemeData buildTheme(Brightness b) {
     surfaceContainerHighest: panel,
   );
 
-  final base = ThemeData(brightness: b);
   final radius = BorderRadius.circular(14);
 
   return ThemeData(
@@ -58,7 +57,7 @@ ThemeData buildTheme(Brightness b) {
     splashColor: Colors.transparent,
     highlightColor: fg.withValues(alpha: 0.05),
     hoverColor: fg.withValues(alpha: 0.04),
-    textTheme: base.textTheme.apply(
+    textTheme: ThemeData(brightness: b).textTheme.apply(
       fontFamily: GoogleFonts.inter().fontFamily,
       bodyColor: fg,
       displayColor: fg,
@@ -209,6 +208,7 @@ class _ShellState extends State<Shell> {
     final store = context.watch<AppStore>();
     final wide = MediaQuery.sizeOf(context).width >= 880;
     final nav = _navs[index];
+    final compact = MediaQuery.sizeOf(context).height < 640;
 
     final content = Align(
       alignment: Alignment.topCenter,
@@ -217,7 +217,7 @@ class _ShellState extends State<Shell> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 28, 12, 16),
+              padding: EdgeInsets.fromLTRB(24, compact ? 12 : 28, 12, compact ? 8 : 16),
               child: Row(
                 children: [
                   Expanded(
@@ -227,17 +227,19 @@ class _ShellState extends State<Shell> {
                         Text(
                           nav.title,
                           style: GoogleFonts.spaceGrotesk(
-                            fontSize: 32,
+                            fontSize: compact ? 24 : 32,
                             fontWeight: FontWeight.w600,
                             letterSpacing: -0.5,
                             color: c.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          nav.subtitle,
-                          style: TextStyle(color: c.onSurfaceVariant),
-                        ),
+                        if (!compact) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            nav.subtitle,
+                            style: TextStyle(color: c.onSurfaceVariant),
+                          ),
+                        ],
                       ],
                     ),
                   ),

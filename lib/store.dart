@@ -160,7 +160,14 @@ class AppStore extends ChangeNotifier {
     );
   }
 
+  /// True when the selected topic still exists.
+  bool get hasTopic => topics.any((t) => t.id == activeTopicId);
+
+  /// A focus session needs a topic; breaks don't.
+  bool get canStart => isBreak || hasTopic;
+
   void start() {
+    if (!canStart) return;
     primeAudio(); // runs inside a click, so the browser allows sound later
     final now = DateTime.now();
     sessionStart = now;
@@ -264,6 +271,7 @@ class AppStore extends ChangeNotifier {
           start: sessionStart!,
           end: endAt,
           completed: completed,
+          pausedSeconds: _pausedSeconds,
         ));
         _saveSessions();
       }

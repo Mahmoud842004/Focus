@@ -56,13 +56,206 @@ class RingPainter extends CustomPainter {
       old.progress != progress || old.track != track || old.fg != fg;
 }
 
-class TimerScreen extends StatelessWidget {
+class TimerScreen extends StatefulWidget {
   const TimerScreen({super.key});
+
+  @override
+  State<TimerScreen> createState() => _TimerScreenState();
+}
+
+class _TimerScreenState extends State<TimerScreen> {
+  final _pickerKey = GlobalKey<PopupMenuButtonState<String>>();
+
+  /// A focus session can only start when a topic is selected.
+  void _tryStart(AppStore s) {
+    if (s.canStart) {
+      s.start();
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    if (s.topics.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('Add a topic first, then start your session.'),
+      ));
+      const PathScreen()._add(context); // opens the "New topic" dialog
+    } else {
+      messenger.showSnackBar(const SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('Choose a topic to start your session.'),
+      ));
+      _pickerKey.currentState?.showButtonMenu(); // opens the topic list
+    }
+  }
+
+  Widget _presets(AppStore s) {
+    const presets = [(25, 5), (50, 10), (90, 20)];
+    final isPreset = presets
+        .any((p) => p.$1 == s.focusMinutes && p.$2 == s.breakMinutes);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final p in presets) ...[
+          PillChip(
+            label: '${p.$1} / ${p.$2}',
+            selected: s.focusMinutes == p.$1 && s.breakMinutes == p.$2,
+            onTap: s.running ? null : () => s.setPreset(p.$1, p.$2),
+          ),
+          const SizedBox(width: 8),
+        ],
+        PillChip(
+          label: isPreset
+              ? 'Custom'
+              : 'Custom · ${s.focusMinutes} / ${s.breakMinutes}',
+          selected: !isPreset,
+          onTap: s.running ? null : () => showTimerSettings(context),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: s.soundOn ? 'Sound on' : 'Sound off',
+          onPressed: () => s.setSound(!s.soundOn),
+          icon: Icon(
+            s.soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+            size: 22,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _picker(
+      AppStore s, ColorScheme c, String topicLabel, bool needTopic) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: PopupMenuButton<String>(
+        key: _pickerKey,
+        enabled: !s.running,
+        tooltip: '',
+        offset: const Offset(0, 52),
+        onSelected: s.setActive,
+        itemBuilder: (_) => s.topics.isEmpty
+            ? [
+                const PopupMenuItem<String>(
+                  enabled: false,
+                  child: Text('Add topics in Learning Path first'),
+                ),
+              ]
+            : [
+                for (final t in s.topics)
+                  PopupMenuItem<String>(value: t.id, child: Text(t.title)),
+              ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: needTopic ? c.primary : c.outline,
+              width: needTopic ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bookmark_border_rounded,
+                  size: 18, color: c.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  topicLabel,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.expand_more_rounded,
+                  size: 20, color: c.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buttons(AppStore s, ColorScheme c, bool needTopic) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (s.running) ...[
+          OutlinedButton(
+            onPressed: s.paused ? s.resume : s.pause,
+            style: OutlinedButton.styleFrom(
+              shape: const CircleBorder(),
+              fixedSize: const Size(64, 64),
+              padding: EdgeInsets.zero,
+              side: BorderSide(color: c.outline, width: 1.5),
+            ),
+            child: Tooltip(
+              message: s.paused ? 'Resume' : 'Pause',
+              child: Icon(
+                s.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                size: 30,
+              ),
+            ),
+          ),
+          const SizedBox(width: 20),
+        ],
+        if (!s.running && s.isBreak) ...[
+          OutlinedButton.icon(
+            onPressed: s.skipBreak,
+            icon: const Icon(Icons.skip_next_rounded, size: 20),
+            label: const Text('Skip break'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              side: BorderSide(color: c.outline, width: 1.5),
+            ),
+          ),
+          const SizedBox(width: 16),
+        ],
+        Opacity(
+          opacity: needTopic ? 0.35 : 1,
+          child: FilledButton(
+            onPressed: s.running ? s.stop : () => _tryStart(s),
+            style: FilledButton.styleFrom(
+              shape: const CircleBorder(),
+              fixedSize: const Size(80, 80),
+              padding: EdgeInsets.zero,
+            ),
+            child: Icon(
+              s.running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+              size: 38,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _stats(AppStore s, int todayCount) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Panel(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _MiniStat('Today', fmtDur(s.totalOn(DateTime.now()))),
+            _MiniStat('Sessions', '$todayCount'),
+            _MiniStat('Streak', '${s.streak}d'),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppStore>();
     final c = Theme.of(context).colorScheme;
+    final showCredit = MediaQuery.sizeOf(context).width < 880;
 
     final total =
         Duration(minutes: s.isBreak ? s.breakMinutes : s.focusMinutes);
@@ -76,227 +269,162 @@ class TimerScreen extends StatelessWidget {
 
     final active = s.topics.where((t) => t.id == s.activeTopicId).toList();
     final topicLabel = active.isEmpty ? 'Select a topic' : active.first.title;
-    final todaySessions = s.sessionsOn(DateTime.now());
+    final todayCount = s.sessionsOn(DateTime.now()).length;
+    final needTopic = !s.running && !s.isBreak && !s.hasTopic;
 
-    return LayoutBuilder(builder: (context, box) {
-      final size = min(340.0, box.maxWidth - 48);
+    Widget modeLabel() => Text(
+          s.paused ? 'PAUSED' : (s.isBreak ? 'BREAK' : 'FOCUS'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 6,
+            color: c.onSurfaceVariant,
+          ),
+        );
 
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-        child: Center(
-          child: Column(
+    Widget ring(double size) => SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              const SizedBox(height: 8),
-              Text(
-                s.paused ? 'PAUSED' : (s.isBreak ? 'BREAK' : 'FOCUS'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 6,
-                  color: c.onSurfaceVariant,
-                ),
+              CustomPaint(
+                size: Size.square(size),
+                painter: RingPainter(progress, c.outline, c.primary),
               ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: size,
-                height: size,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CustomPaint(
-                      size: Size.square(size),
-                      painter: RingPainter(progress, c.outline, c.primary),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${two(shown.inMinutes)}:${two(shown.inSeconds % 60)}',
-                          style: numStyle(
-                            context,
-                            size * 0.27,
-                            weight: FontWeight.w300,
-                            spacing: -2,
-                          ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: size * 0.74,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${two(shown.inMinutes)}:${two(shown.inSeconds % 60)}',
+                        style: numStyle(
+                          context,
+                          size * 0.27,
+                          weight: FontWeight.w300,
+                          spacing: -2,
                         ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: size * 0.6,
-                          child: Text(
-                            s.isBreak ? 'Rest your mind' : topicLabel,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: c.onSurfaceVariant),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-              Builder(builder: (context) {
-                const presets = [(25, 5), (50, 10), (90, 20)];
-                final isPreset = presets.any(
-                  (p) => p.$1 == s.focusMinutes && p.$2 == s.breakMinutes,
-                );
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final p in presets)
-                      PillChip(
-                        label: '${p.$1} / ${p.$2}',
-                        selected:
-                            s.focusMinutes == p.$1 && s.breakMinutes == p.$2,
-                        onTap:
-                            s.running ? null : () => s.setPreset(p.$1, p.$2),
                       ),
-                    PillChip(
-                      label: isPreset
-                          ? 'Custom'
-                          : 'Custom · ${s.focusMinutes} / ${s.breakMinutes}',
-                      selected: !isPreset,
-                      onTap:
-                          s.running ? null : () => showTimerSettings(context),
-                    ),
-                    IconButton(
-                      tooltip: s.soundOn ? 'Sound on' : 'Sound off',
-                      onPressed: () => s.setSound(!s.soundOn),
-                      icon: Icon(
-                        s.soundOn
-                            ? Icons.volume_up_rounded
-                            : Icons.volume_off_rounded,
-                        size: 22,
-                      ),
-                    ),
-                  ],
-                );
-              }),
-              const SizedBox(height: 16),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: PopupMenuButton<String>(
-                  enabled: !s.running,
-                  tooltip: '',
-                  offset: const Offset(0, 52),
-                  onSelected: s.setActive,
-                  itemBuilder: (_) => s.topics.isEmpty
-                      ? [
-                          const PopupMenuItem<String>(
-                            enabled: false,
-                            child: Text('Add topics in Learning Path first'),
-                          ),
-                        ]
-                      : [
-                          for (final t in s.topics)
-                            PopupMenuItem<String>(
-                              value: t.id,
-                              child: Text(t.title),
-                            ),
-                        ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: c.outline),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bookmark_border_rounded,
-                            size: 18, color: c.onSurfaceVariant),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            topicLabel,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(Icons.expand_more_rounded,
-                            size: 20, color: c.onSurfaceVariant),
-                      ],
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 32),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (s.running) ...[
-                    OutlinedButton(
-                      onPressed: s.paused ? s.resume : s.pause,
-                      style: OutlinedButton.styleFrom(
-                        shape: const CircleBorder(),
-                        fixedSize: const Size(64, 64),
-                        padding: EdgeInsets.zero,
-                        side: BorderSide(color: c.outline, width: 1.5),
-                      ),
-                      child: Tooltip(
-                        message: s.paused ? 'Resume' : 'Pause',
-                        child: Icon(
-                          s.paused
-                              ? Icons.play_arrow_rounded
-                              : Icons.pause_rounded,
-                          size: 30,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                  ],
-                  FilledButton(
-                    onPressed: s.running ? s.stop : s.start,
-                    style: FilledButton.styleFrom(
-                      shape: const CircleBorder(),
-                      fixedSize: const Size(80, 80),
-                      padding: EdgeInsets.zero,
-                    ),
-                    child: Icon(
-                      s.running
-                          ? Icons.stop_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 38,
+                  SizedBox(height: size * 0.04),
+                  SizedBox(
+                    width: size * 0.6,
+                    child: Text(
+                      s.isBreak ? 'Rest your mind' : topicLabel,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.onSurfaceVariant),
                     ),
                   ),
                 ],
               ),
-              if (s.isBreak && !s.running) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: s.skipBreak,
-                  child: const Text('Skip break'),
-                ),
-              ],
-              const SizedBox(height: 36),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Panel(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _MiniStat('Today', fmtDur(s.totalOn(DateTime.now()))),
-                      _MiniStat('Sessions', '${todaySessions.length}'),
-                      _MiniStat('Streak', '${s.streak}d'),
-                    ],
+            ],
+          ),
+        );
+
+    Widget controls() => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(fit: BoxFit.scaleDown, child: _presets(s)),
+            const SizedBox(height: 12),
+            _picker(s, c, topicLabel, needTopic),
+            SizedBox(
+              height: 18,
+              child: Center(
+                child: needTopic
+                    ? Text(
+                        'Choose a topic to start',
+                        style:
+                            TextStyle(fontSize: 12, color: c.onSurfaceVariant),
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _buttons(s, c, needTopic),
+            const SizedBox(height: 20),
+            _stats(s, todayCount),
+            if (showCredit) ...[
+              const SizedBox(height: 20),
+              const Credit(align: CrossAxisAlignment.center),
+            ],
+          ],
+        );
+
+    // Static layout: nothing scrolls. The ring shrinks first, and if the
+    // screen is still too small the whole block scales down to fit.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth;
+        final h = box.maxHeight.isFinite ? box.maxHeight : 700.0;
+        final landscape = w >= 640 && w > h * 1.15;
+
+        if (landscape) {
+          // Wide + short: ring on the left, controls on the right
+          return Row(
+            children: [
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 340,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          modeLabel(),
+                          const SizedBox(height: 16),
+                          ring(320),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              if (MediaQuery.sizeOf(context).width < 880) ...[
-                const SizedBox(height: 36),
-                const Credit(align: CrossAxisAlignment.center),
-              ],
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(width: 380, child: controls()),
+                  ),
+                ),
+              ),
             ],
+          );
+        }
+
+        // Portrait: single column
+        final designW = min(420.0, max(260.0, w));
+        final fixed = showCredit ? 430.0 : 370.0; // height of everything but the ring
+        final ringSize =
+            (h - fixed).clamp(150.0, min(340.0, designW)).toDouble();
+
+        return Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: designW,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  modeLabel(),
+                  const SizedBox(height: 16),
+                  ring(ringSize),
+                  const SizedBox(height: 20),
+                  controls(),
+                ],
+              ),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      }),
+    );
   }
 }
 
@@ -435,6 +563,7 @@ class PathScreen extends StatelessWidget {
     void submit(BuildContext dialogContext) {
       if (title.text.trim().isNotEmpty) {
         store.addTopic(title.text.trim(), phase.text.trim());
+        if (!store.hasTopic) store.setActive(store.topics.last.id);
       }
       Navigator.pop(dialogContext);
     }
