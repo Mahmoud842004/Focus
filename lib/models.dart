@@ -65,3 +65,33 @@ class StudySession {
         pausedSeconds: j['pausedSeconds'] ?? 0,
       );
 }
+
+/// A to-do item that belongs to one calendar day.
+class Task {
+  final String id;
+  String title;
+  final String date; // yyyy-MM-dd
+  bool done;
+
+  Task({
+    required this.id,
+    required this.title,
+    required this.date,
+    this.done = false,
+  });
+
+  static String keyOf(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'title': title, 'date': date, 'done': done};
+
+  factory Task.fromJson(Map<String, dynamic> j) => Task(
+        id: j['id'],
+        title: j['title'],
+        date: j['date'],
+        done: j['done'] ?? false,
+      );
+}

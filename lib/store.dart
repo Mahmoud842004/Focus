@@ -16,6 +16,8 @@ class AppStore extends ChangeNotifier {
 
   List<Topic> topics = [];
   List<StudySession> sessions = [];
+  List<Task> tasks = [];
+  bool hideDone = false;
   bool dark = true;
   bool soundOn = true;
 
@@ -62,6 +64,14 @@ class AppStore extends ChangeNotifier {
           .map((e) => StudySession.fromJson(e as Map<String, dynamic>))
           .toList();
     }
+
+    final tk = _p.getString('tasks');
+    if (tk != null) {
+      tasks = (jsonDecode(tk) as List)
+          .map((e) => Task.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    hideDone = _p.getBool('hideDone') ?? false;
 
     // Restore a running / paused timer after a page refresh
     final tm = _p.getString('timer');
@@ -324,6 +334,42 @@ class AppStore extends ChangeNotifier {
   void _saveSessions() {
     _p.setString(
         'sessions', jsonEncode(sessions.map((e) => e.toJson()).toList()));
+  }
+
+  // --------------------------------------------------------------- tasks
+  List<Task> tasksOn(DateTime day) {
+    final key = Task.keyOf(day);
+    return tasks.where((t) => t.date == key).toList();
+  }
+
+  void addTask(String title, DateTime day) {
+    tasks.add(Task(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: title,
+      date: Task.keyOf(day),
+    ));
+    _saveTasks();
+  }
+
+  void toggleTask(Task t) {
+    t.done = !t.done;
+    _saveTasks();
+  }
+
+  void deleteTask(Task t) {
+    tasks.remove(t);
+    _saveTasks();
+  }
+
+  void setHideDone(bool v) {
+    hideDone = v;
+    _p.setBool('hideDone', v);
+    notifyListeners();
+  }
+
+  void _saveTasks() {
+    _p.setString('tasks', jsonEncode(tasks.map((e) => e.toJson()).toList()));
+    notifyListeners();
   }
 
   // --------------------------------------------------------------- stats

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'screens.dart';
+import 'tasks_screen.dart';
 import 'sound.dart';
 import 'store.dart';
 
@@ -45,6 +46,7 @@ ThemeData buildTheme(Brightness b) {
     surfaceContainerHighest: panel,
   );
 
+  final base = ThemeData(brightness: b);
   final radius = BorderRadius.circular(14);
 
   return ThemeData(
@@ -57,7 +59,7 @@ ThemeData buildTheme(Brightness b) {
     splashColor: Colors.transparent,
     highlightColor: fg.withValues(alpha: 0.05),
     hoverColor: fg.withValues(alpha: 0.04),
-    textTheme: ThemeData(brightness: b).textTheme.apply(
+    textTheme: base.textTheme.apply(
       fontFamily: GoogleFonts.inter().fontFamily,
       bodyColor: fg,
       displayColor: fg,
@@ -179,6 +181,8 @@ const _navs = [
       'Deep work, one session at a time.'),
   _Nav('Path', Icons.route_outlined, Icons.route_rounded, 'Learning Path',
       'Everything you plan to master.'),
+  _Nav('Tasks', Icons.checklist_outlined, Icons.checklist_rounded, 'To-Do',
+      'Plan each day and tick it off.'),
   _Nav('Dashboard', Icons.bar_chart_outlined, Icons.bar_chart_rounded,
       'Dashboard', 'Your time, visualised.'),
   _Nav('History', Icons.history_outlined, Icons.history_rounded, 'History',
@@ -198,6 +202,7 @@ class _ShellState extends State<Shell> {
   static const pages = [
     TimerScreen(),
     PathScreen(),
+    TasksScreen(),
     DashboardScreen(),
     HistoryScreen(),
   ];
